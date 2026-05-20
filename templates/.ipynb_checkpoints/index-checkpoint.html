@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XCEPTION // Deepfake Core Analyzer</title>
+    <style>
+        :root {
+            --neon-cyan: #00f0ff;
+            --neon-magenta: #ff0055;
+            --neon-green: #39ff14;
+            --terminal-dark: #060b13;
+            --grid-line: rgba(0, 240, 255, 0.07);
+            --panel-bg: rgba(10, 20, 38, 0.7);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Courier New', Courier, monospace;
+            background-color: var(--terminal-dark);
+            background-image: 
+                linear-gradient(var(--grid-line) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+            background-size: 25px 25px;
+            color: #c4d7ec;
+            min-height: 100vh;
+            padding: 40px 20px;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Ambient Scanning Overlay */
+        body::before {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 9999;
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+        }
+
+        .hud-wrapper {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .hud-header {
+            border: 1px solid var(--neon-cyan);
+            background: var(--panel-bg);
+            padding: 15px 25px;
+            margin-bottom: 25px;
+            position: relative;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.15);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .hud-header::before {
+            content: "CORE v4.1.2 // SECURE_MODE";
+            position: absolute;
+            top: -9px; left: 15px;
+            background: var(--terminal-dark);
+            padding: 0 8px;
+            font-size: 10px;
+            color: var(--neon-cyan);
+            letter-spacing: 2px;
+        }
+
+        .hud-title h1 {
+            font-size: 1.6rem;
+            color: #fff;
+            text-shadow: 0 0 8px var(--neon-cyan);
+            letter-spacing: 1px;
+        }
+
+        .hud-title p {
+            font-size: 0.75rem;
+            color: var(--neon-cyan);
+            opacity: 0.8;
+            margin-top: 4px;
+        }
+
+        .sys-status {
+            font-size: 0.8rem;
+            text-align: right;
+            border-left: 2px solid var(--neon-cyan);
+            padding-left: 15px;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 25px;
+        }
+
+        @media (min-width: 800px) {
+            .main-grid {
+                grid-template-columns: 350px 1fr;
+            }
+        }
+
+        .terminal-panel {
+            background: var(--panel-bg);
+            border: 1px solid #1a2f4c;
+            border-top: 3px solid var(--neon-cyan);
+            padding: 25px;
+            position: relative;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.6);
+        }
+
+        .radar-zone {
+            border: 1px dashed rgba(0, 240, 255, 0.4);
+            position: relative;
+            padding: 40px 15px;
+            text-align: center;
+            cursor: pointer;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            background: rgba(0,0,0,0.3);
+        }
+
+        .radar-zone:hover {
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
+        }
+
+        .radar-sweep {
+            position: absolute;
+            top: -50%; left: -50%; width: 200%; height: 200%;
+            background: conic-gradient(from 0deg, rgba(0,240,255,0.08) 0deg, transparent 90deg);
+            animation: sweep 4s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes sweep {
+            100% { transform: rotate(360deg); }
+        }
+
+        .radar-text {
+            font-size: 0.85rem;
+            letter-spacing: 1px;
+            color: #fff;
+            margin-bottom: 20px;
+            position: relative; z-index: 2;
+        }
+
+        input[type="file"] { display: none; }
+
+        .btn-neon {
+            background: transparent;
+            border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            padding: 10px 20px;
+            font-family: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-size: 0.8rem;
+            position: relative; z-index: 2;
+        }
+
+        .btn-neon:hover {
+            background: var(--neon-cyan);
+            color: var(--terminal-dark);
+            box-shadow: 0 0 15px var(--neon-cyan);
+        }
+
+        .diagnostic-log {
+            margin-top: 20px;
+            font-size: 0.75rem;
+            color: #51719c;
+            line-height: 1.5;
+            border-top: 1px solid #1a2f4c;
+            padding-top: 15px;
+        }
+
+        .display-panel {
+            min-height: 400px;
+        }
+
+        .empty-state {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            border: 1px dashed #1a2f4c;
+            color: #4b6485;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .analysis-output {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        .telemetry-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .telemetry-box {
+            border: 1px solid #1a2f4c;
+            background: rgba(0,0,0,0.4);
+            padding: 15px;
+            text-align: center;
+        }
+
+        .telemetry-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            color: #51719c;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .telemetry-value {
+            font-size: 1.6rem;
+            font-weight: bold;
+        }
+
+        .value-fake { color: var(--neon-magenta); text-shadow: 0 0 10px var(--neon-magenta); }
+        .value-real { color: var(--neon-green); text-shadow: 0 0 10px var(--neon-green); }
+
+        .viewscreen-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+
+        @media (min-width: 600px) {
+            .viewscreen-grid { grid-template-columns: 1fr 1fr; }
+        }
+
+        .viewscreen {
+            border: 1px solid #1a2f4c;
+            background: #000;
+            padding: 8px;
+            position: relative;
+        }
+
+        .viewscreen::after {
+            content: "TARGET VIEW";
+            position: absolute;
+            bottom: 4px; left: 12px;
+            font-size: 8px;
+            color: rgba(255,255,255,0.3);
+            letter-spacing: 1px;
+        }
+
+        .viewscreen-heatmap::after {
+            content: "GRAD-CAM LAYER FOCUS";
+        }
+
+        .viewscreen img {
+            width: 100%;
+            height: auto;
+            display: block;
+            filter: saturate(1.1) contrast(1.05);
+        }
+
+        .corner-tag {
+            position: absolute;
+            top: 5px; right: 5px;
+            font-size: 8px;
+            background: rgba(0, 240, 255, 0.15);
+            color: var(--neon-cyan);
+            padding: 2px 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="hud-wrapper">
+        <header class="hud-header">
+            <div class="hud-title">
+                <h1>NEURAL SHIELD // DEEPFAKE CORE</h1>
+                <p>Biometric authentication & adversarial map extraction frame</p>
+            </div>
+            <div class="sys-status">
+                <div>SYS_STATUS: <span style="color: var(--neon-cyan);">ONLINE</span></div>
+                <div style="font-size: 10px; margin-top: 3px; color: #51719c;">NETWORK: 0.0.0.0</div>
+            </div>
+        </header>
+
+        <div class="main-grid">
+            <!-- Left Side: Control Deck -->
+            <div class="terminal-panel">
+                <form action="/predict" method="post" enctype="multipart/form-data">
+                    <label class="radar-zone">
+                        <div class="radar-sweep"></div>
+                        <div class="radar-text" id="radarText">LOAD BIOMETRIC IMAGE</div>
+                        <input type="file" name="image" id="imageInput" accept="image/*" required>
+                        <button type="submit" class="btn-neon">Initialize Scan</button>
+                    </label>
+                </form>
+
+                <div class="diagnostic-log">
+                    <div>> INITIALIZING NEURAL PIPELINE...</div>
+                    <div>> MODEL WEIGHTS LOADED (XCEPTION CORE)</div>
+                    <div>> GRAD-CAM BOUNDS RETRIEVED</div>
+                    <div id="fileLog" style="color: var(--neon-cyan); margin-top: 8px;">> AWAITING MATRIX INPUT...</div>
+                </div>
+            </div>
+
+            <!-- Right Side: Diagnostics Output Frame -->
+            <div class="terminal-panel display-panel">
+                {% if prediction %}
+                <div class="analysis-output">
+                    <div class="telemetry-row">
+                        <div class="telemetry-box">
+                            <div class="telemetry-label">CORE DECISION</div>
+                            <div class="telemetry-value {% if prediction == 'Fake' %}value-fake{% else %}value-real{% endif %}">
+                                {{ prediction }}
+                            </div>
+                        </div>
+                        <div class="telemetry-box">
+                            <div class="telemetry-label">CONFIDENCE INDEX</div>
+                            <div class="telemetry-value" style="color: #fff;">{{ confidence }}%</div>
+                        </div>
+                    </div>
+
+                    <div class="viewscreen-grid">
+                        <div class="viewscreen">
+                            <div class="corner-tag">INPUT_SRC</div>
+                            <img src="{{ url_for('static', filename='uploads/' ~ image_path.split('/')[-1]) }}" alt="Evaluation Target">
+                        </div>
+                        <div class="viewscreen viewscreen-heatmap">
+                            <div class="corner-tag" style="color: var(--neon-magenta);">HEATMAP_RENDER</div>
+                            <img src="{{ url_for('static', filename='results/result.jpg') }}" alt="Activation Map Matrix">
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    [ Diagnostic display frame idle // Run scan to stream results ]
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('imageInput');
+        const radarText = document.getElementById('radarText');
+        const fileLog = document.getElementById('fileLog');
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                const name = fileInput.files[0].name;
+                radarText.textContent = "MATRIX LOCKED";
+                radarText.style.color = "var(--neon-cyan)";
+                fileLog.innerHTML = `> TARGET DETECTED: <br> ${name}<br>> READY FOR MATRIX STREAM...`;
+                fileLog.style.color = "#fff";
+            }
+        });
+    </script>
+</body>
+</html>
